@@ -2,6 +2,10 @@
 
 A Python tool that monitors devices on a local network, logs outages and sends Telegram alerts.
 
+## Dashboard
+
+![Network monitor dashboard showing device status and recent outages](dashboard.png)
+
 ## Features
 
 - Pings multiple devices concurrently
