@@ -1,0 +1,4 @@
+config.py
+monitor.db
+devices.txt
+__pycache__/
