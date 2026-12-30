@@ -1,4 +1,5 @@
 import platform
+import socket
 import sqlite3
 import subprocess
 import time
@@ -16,6 +17,17 @@ def is_up(ip):
     if windows:
         return "TTL=" in result.stdout
     return result.returncode == 0
+
+def is_open(ip, port):
+    try:
+        with socket.create_connection((ip, port), timeout=3):
+            return True
+    except OSError:
+        return False
+
+def check(device):
+    device_id, name, ip, port = device
+    return is_open(ip, port) if port else is_up(ip)
 
 def now():
     return datetime.now().isoformat(sep=" ", timespec="seconds")
@@ -55,12 +67,14 @@ def load_devices(db, filename):
     with open(filename) as file:
         for line in file:
             if line.strip():
-                name, ip = [part.strip() for part in line.split(",")]
+                parts = [part.strip() for part in line.split(",")]
+                name, ip = parts[0], parts[1]
+                port = int(parts[2]) if len(parts) > 2 else None
                 db.execute("INSERT OR IGNORE INTO devices (name, ip) VALUES (?, ?)",
                            (name, ip))
                 device_id = db.execute("SELECT id FROM devices WHERE ip = ?",
                                        (ip,)).fetchone()[0]
-                devices.append((device_id, name, ip))
+                devices.append((device_id, name, ip, port))
     db.commit()
     return devices
 
@@ -91,10 +105,11 @@ print("Monitoring... press Ctrl+C to stop")
 try:
     while True:
         with ThreadPoolExecutor() as pool:
-            results = list(pool.map(is_up, [ip for _, _, ip in devices]))
-        for (device_id, name, ip), up in zip(devices, results):
+            results = list(pool.map(check, devices))
+        for (device_id, name, ip, port), up in zip(devices, results):
             record(db, device_id, name, up, fails)
-            print(f"{name:12} {ip:15} {'UP' if up else 'DOWN'}")
+            target = f"{ip}:{port}" if port else ip
+            print(f"{name:12} {target:21} {'UP' if up else 'DOWN'}")
         print("---", now())
         time.sleep(10)
 except KeyboardInterrupt:
